@@ -1,0 +1,93 @@
+# ──────────────────────────────────────────
+# Docker Compose - Teeno Services
+# FiftyFive Technologies - 3-Tier App
+# ──────────────────────────────────────────
+
+services:
+
+  # ── TIER 3: MySQL Database ──
+  db:
+    image: mysql:8.0                  # Official MySQL image
+    container_name: fiftyfive_db
+    restart: unless-stopped           # Crash hone pe automatically restart
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}  # Root - sirf setup ke liye
+      MYSQL_DATABASE:      ${DB_NAME}              # Database naam
+      MYSQL_USER:          ${DB_USER}              # Non-root user (backend yahi use karega)
+      MYSQL_PASSWORD:      ${DB_PASSWORD}          # Non-root user ka password
+    volumes:
+      - db_data:/var/lib/mysql        # Named volume - data persist hoga!
+    networks:
+      - app_network                   # Custom network - service names se baat karenge
+    # MySQL ready hai ya nahi check karo
+    # mysqladmin ping = MySQL ka health check
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s       # Har 10 sec mein check karo
+      timeout: 5s         # 5 sec mein jawab nahi aaya - fail
+      retries: 10         # 10 baar try karo
+      start_period: 30s   # Pehle 30 sec grace period
+
+  # ── TIER 2: Python Flask Backend ──
+  backend:
+    build: ./backend                  # ./backend/Dockerfile se build karo
+    container_name: fiftyfive_backend
+    restart: unless-stopped
+    environment:
+      DB_HOST:     db                 # MySQL ka service name (IP nahi!)
+      DB_PORT:     ${DB_PORT}
+      DB_NAME:     ${DB_NAME}
+      DB_USER:     ${DB_USER}         # Non-root user
+      DB_PASSWORD: ${DB_PASSWORD}
+      PORT:        ${BACKEND_PORT}
+    networks:
+      - app_network
+    # !! IMPORTANT !!
+    # Backend tab hi start hoga jab MySQL healthy ho
+    # Sirf depends_on likhna KAFI NAHI - condition zaroori hai!
+    depends_on:
+      db:
+        condition: service_healthy
+    # Backend ka health check
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:${BACKEND_PORT}/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # ── TIER 1: Nginx Frontend ──
+  frontend:
+    build: ./frontend                 # ./frontend/Dockerfile se build karo
+    container_name: fiftyfive_frontend
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT}:80"         # Sirf frontend bahar expose hoga!
+    environment:
+      # envsubst nginx.conf.template mein ${BACKEND_URL} replace karega
+      # Hardcoding nahi - .env se aata hai!
+      BACKEND_URL: http://backend:${BACKEND_PORT}
+    networks:
+      - app_network
+    # Frontend tab start hoga jab backend healthy ho
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+# ── Named Volume ──
+# MySQL ka data yahan save hoga
+# Container band ho - data safe rahega!
+volumes:
+  db_data:
+
+# ── Custom Network ──
+# Teeno services is network pe hain
+# Service names se baat karte hain (IPs nahi!)
+networks:
+  app_network:
+    driver: bridge

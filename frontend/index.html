@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <title>Docker 3-Tier App</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #0d1117;
+      color: #e6edf3;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 32px;
+      padding: 24px;
+    }
+
+    /* Header */
+    .header { text-align: center; }
+    .header h1 { font-size: 28px; font-weight: 700; margin-bottom: 6px; }
+    .header p  { color: #8b949e; font-size: 14px; }
+
+    /* Status pills */
+    .status-row {
+      display: flex; gap: 10px; flex-wrap: wrap; justify-content: center;
+    }
+    .pill {
+      display: flex; align-items: center; gap: 7px;
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 999px;
+      padding: 6px 16px;
+      font-size: 13px;
+      color: #c9d1d9;
+    }
+    .dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: #3fb950;
+      box-shadow: 0 0 6px #3fb950;
+    }
+    .dot.warn { background: #d29922; box-shadow: 0 0 6px #d29922; }
+    .dot.err  { background: #f85149; box-shadow: 0 0 6px #f85149; }
+
+    /* Buttons */
+    .btn-row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+    .btn {
+      padding: 10px 22px;
+      border: none; border-radius: 8px;
+      font-size: 14px; font-weight: 600;
+      cursor: pointer; transition: opacity 0.15s, transform 0.1s;
+    }
+    .btn:hover { opacity: 0.88; transform: translateY(-1px); }
+    .btn:active { transform: translateY(0); }
+    .btn-blue  { background: #1f6feb; color: #fff; }
+    .btn-teal  { background: #238636; color: #fff; }
+
+    /* Response box */
+    .box {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 10px;
+      padding: 20px 24px;
+      font-family: 'Courier New', monospace;
+      font-size: 13px;
+      color: #8b949e;
+      min-height: 72px;
+      width: 100%;
+      max-width: 480px;
+      white-space: pre-wrap;
+      line-height: 1.7;
+      transition: border-color 0.3s;
+    }
+    .box.ok  { border-color: #238636; color: #3fb950; }
+    .box.err { border-color: #f85149; color: #f85149; }
+
+    /* Footer */
+    footer { color: #484f58; font-size: 12px; }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <h1>🐳 Docker 3-Tier App</h1>
+    <p>Nginx · Flask · MySQL &nbsp;|&nbsp; FiftyFive Technologies</p>
+  </div>
+
+  <div class="status-row">
+    <div class="pill"><div class="dot"></div> Nginx</div>
+    <div class="pill"><div class="dot" id="api-dot"></div> Flask API</div>
+    <div class="pill"><div class="dot warn" id="db-dot"></div> MySQL</div>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn btn-blue" onclick="hit('/api/')">Hit API</button>
+    <button class="btn btn-teal" onclick="hit('/api/health')">Check DB Health</button>
+  </div>
+
+  <div class="box" id="out">Click a button to test the API...</div>
+
+  <footer>docker compose up --build · http://localhost</footer>
+
+  <script>
+    async function hit(url) {
+      const box = document.getElementById('out');
+      box.className = 'box';
+      box.textContent = 'Loading...';
+      try {
+        const r = await fetch(url);
+        const d = await r.json();
+        box.textContent = JSON.stringify(d, null, 2);
+        box.className = r.ok ? 'box ok' : 'box err';
+
+        // update dots
+        document.getElementById('api-dot').className = 'dot';
+        const dbDot = document.getElementById('db-dot');
+        dbDot.className = d.database === 'connected' ? 'dot' : 'dot err';
+      } catch(e) {
+        box.className = 'box err';
+        box.textContent = 'Error: ' + e.message;
+        document.getElementById('api-dot').className = 'dot err';
+      }
+    }
+
+    // Auto health check on load
+    hit('/api/health');
+  </script>
+</body>
+</html>

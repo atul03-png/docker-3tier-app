@@ -1,0 +1,30 @@
+# ──────────────────────────────────────────
+# Nginx Config Template
+# BACKEND_URL yahan hardcode nahi hai!
+# Docker start hote time envsubst
+# ${BACKEND_URL} ko real value se replace karta hai
+# Real value .env file se aati hai
+# ──────────────────────────────────────────
+
+server {
+    listen 80;
+
+    # Logs stdout/stderr pe jaayenge
+    # docker compose logs -f se dikh jaayenge
+    access_log /dev/stdout;
+    error_log  /dev/stderr;
+
+    # Static HTML serve karo
+    location / {
+        root /usr/share/nginx/html;
+        index index.html;
+    }
+
+    # /api/* requests backend ko forward karo (Reverse Proxy)
+    # ${BACKEND_URL} = http://backend:5000 (.env se aata hai)
+    location /api/ {
+        proxy_pass ${BACKEND_URL}/;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+}
