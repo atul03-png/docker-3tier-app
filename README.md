@@ -3,49 +3,99 @@
 
 ---
 
-## Architecture
-```
-Browser → Nginx:80 → /api → Flask:5000 → MySQL:3306
-```
-
-## Setup
+## 1. Setup Instructions
 
 ```bash
-# 1. .env already ready hai, bas run karo:
 docker compose up --build
+```
 
-# 2. Browser mein kholo:
+Open in browser: **http://localhost**
+
+> Make sure `.env` file is present before running.
+
+---
+
+## 2. Architecture Diagram
+
+```
+  Browser
+     |
+     | port 80
+     v
++------------------+
+|      Nginx       |  Tier 1 - Frontend
+|  /    → HTML     |
+|  /api → backend  |
++------------------+
+     |
+     | http://backend:5000
+     v
++------------------+
+|      Flask       |  Tier 2 - Backend
+|  GET /           |
+|  GET /health     |
++------------------+
+     |
+     | mysql://db:3306
+     v
++------------------+
+|      MySQL       |  Tier 3 - Database
+|  db_data volume  |
++------------------+
+
+All services → app_network (Docker bridge)
+Only port 80 is exposed to the host.
+```
+
+---
+
+## 3. Explanation
+
+**How backend waits for MySQL**
+In `docker-compose.yml`, `depends_on: condition: service_healthy` ensures the backend only starts after MySQL healthcheck passes. Inside `app.py`, there is also a retry loop that tries 30 times every 3 seconds before giving up.
+
+**How Nginx gets the backend URL**
+`nginx.conf.template` contains `${BACKEND_URL}`. When the container starts, `envsubst` replaces it with the value from `.env` — no hardcoding anywhere.
+
+**How services communicate**
+All three containers share `app_network`. Docker provides internal DNS so containers talk to each other using service names (`backend`, `db`) instead of IP addresses.
+
+---
+
+## 4. Testing Steps
+
+Open frontend:
+```
 http://localhost
 ```
 
-## Test karo
-
+Hit the API through Nginx proxy:
 ```bash
 curl http://localhost/api/
 curl http://localhost/api/health
 ```
 
-## Logs dekhna
-
-```bash
-docker compose logs -f
+Expected responses:
+```json
+{"status": "ok", "message": "Flask backend is running!"}
+{"status": "healthy", "database": "connected"}
 ```
 
-## Failure Scenario (MySQL restart)
+---
 
+## 5. Failure Scenario
+
+Restart MySQL:
 ```bash
 docker restart fiftyfive_db
 ```
 
-- Backend connection lost karta hai
-- Retry logic se automatically reconnect ho jaata hai
-- Recovery time: ~20-25 seconds
+What happens:
+1. MySQL goes down → backend loses DB connection
+2. `/api/health` returns `{"status": "unhealthy", "database": "disconnected"}`
+3. MySQL restarts in ~20 seconds
+4. Backend reconnects automatically — no manual restart needed
 
-## Features
-- ✅ Multi-stage Docker builds (bonus)
-- ✅ Non-root USER (bonus)
-- ✅ Health checks (teeno services)
-- ✅ Dynamic Nginx config via envsubst
-- ✅ MySQL wait + retry logic
-- ✅ Named volume for persistence
-- ✅ Custom Docker network
+**Recovery time: ~20–25 seconds**
+
+How it is handled: `get_db()` opens a fresh connection on every request. So when MySQL comes back, the next request reconnects automatically.
